@@ -24,6 +24,7 @@ int main() {
                 "new Plant Room text belongs at the end of the wire payload");
   static_assert(ps::E_SALT == 20 && ps::E_SALT_2 == 21 && ps::E_SALT_REPLACED == 22,
                 "salt entities append without moving existing wire positions");
+  static_assert(ps::E_SALT_DUE == 23, "salt due-date entity appends after the reset helper");
   // Idle: the fixed furniture only.
   {
     ps::Scene s = ps::build(sample(0));
@@ -54,13 +55,17 @@ int main() {
     CHECK(heat && heat->kind == 1 && heat->index == 1);
     CHECK(none && none->kind == 1 && none->index == 2);
     CHECK(eco && eco->kind == 1 && eco->index == 3);
-    const ps::Hit *pressure = ps::hit(s, 100, 300);
+    const ps::Hit *pressure = ps::hit(s, 100, 370);
     CHECK(pressure && pressure->kind == 0 && pressure->index == ps::E_PRESSURE);
     const ps::Hit *cyl = ps::hit(s, 487, 230);
     CHECK(cyl && cyl->index == ps::E_CYL);
     CHECK(!ps::hit(s, 5, 5));
     const ps::Hit *nest = ps::hit(s, 860, 270);
     CHECK(nest && nest->index == ps::E_THERMOSTAT);
+    const ps::Hit *fan = ps::hit(s, 78, 117), *pump = ps::hit(s, 135, 117), *flame = ps::hit(s, 192, 117);
+    CHECK(fan && fan->index == ps::E_GAS);
+    CHECK(pump && pump->index == ps::E_MANAGER);
+    CHECK(flame && flame->index == ps::E_GAS);
   }
   // A button that waits for its second tap says so.
   {
@@ -77,6 +82,8 @@ int main() {
     ps::Scene s = ps::build(d);
     const ps::Hit *salt = ps::hit(s, 380, 580);
     CHECK(salt && salt->kind == 2 && salt->index == ps::E_SALT_REPLACED);
+    const ps::Hit *due = ps::hit(s, 380, 555);
+    CHECK(due && due->kind == 0 && due->index == ps::E_SALT_DUE);
     bool title = false, days = false, status = false;
     for (auto &t : s.txts) for (auto &r : t.runs) {
       if (r.s == "Kinetico 2020c") title = t.x == 338 && t.anchor == 0;

@@ -49,6 +49,7 @@ PRESET = {
     'salt_low_2': 'binary_sensor.salt_block_sensor_moisture',
     'salt_days': 'sensor.kinetico_salt_days_remaining',
     'salt_replaced': 'input_button.kinetico_salt_replaced',
+    'salt_due': 'input_datetime.kinetico_salt_replacement_due',
 }
 ROLES = tuple(PRESET)
 ENTITY = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
@@ -60,7 +61,7 @@ CONDENSING_C = 54
 MAINS_ACTIVE_LPM = 0.75
 PRIMARY_ACTIVE_LPM = 0.5
 IMMERSION_W = 100
-PUMP_ON = ('on', 'running', 'heating')
+PUMP_ON = ('on', 'running', 'heating', 'overrun', 'hwc')
 
 # Colours the screen maps to theme roles.
 IDLE, OK, HEAT, HOT, COLD, WARN, BAD, IMMERSION = range(8)
@@ -267,7 +268,7 @@ T_SPUR, T_GAS, T_FLOW, T_FLOW_TAG, T_RET, T_RET_TAG, T_DELTA, T_PRESSURE, T_OUTD
 # The entities a tap on the scene opens, in the order of `sc.e`.
 SCENE_ENTITIES = ('return_temp', 'flow_temp', 'draw_off', 'gas', 'z1_mode', 'power', 'primary_flow', 'pressure', 'outside',
                   'heat_curve', 'signal', 'megaflo_intake', 'cylinder', 'hc_mode', 'pump', 'immersion_power', 'heaters',
-                  'thermostat', 'hot_water', 'mains_flow', 'salt_low', 'salt_low_2', 'salt_replaced')
+                  'thermostat', 'hot_water', 'mains_flow', 'salt_low', 'salt_low_2', 'salt_replaced', 'salt_due')
 UNAVAILABLE = ('unknown', 'unavailable', 'none', '')
 
 
@@ -479,6 +480,8 @@ def scene(states: dict, mapping: dict | None = None, now: float | None = None) -
             (F_PRESET_NONE, m['preset'] == 'none'), (F_PRESET_ECO, m['preset'] == 'eco')):
         if on:
             flags |= 1 << bit
+    if m['online']:
+        flags |= 1 << F_BURNING_ONLINE
     for bit, on in ((F_SALT_1, m['salt_1']), (F_SALT_2, m['salt_2']),
                     (F_SALT_EMPTY, m['salt_empty']), (F_SALT_UNKNOWN, not m['salt_ok'])):
         if on:
@@ -500,11 +503,23 @@ def scene(states: dict, mapping: dict | None = None, now: float | None = None) -
         imm_colour = S_DIM
     probes = [_probe_colour(m['flow'], m['flow_ok']), _probe_colour(m['ret'], m['ret_ok']),
               _probe_colour(m['draw'], m['draw_ok'], True), _probe_colour(m['intake'], m['intake_ok']), imm_colour, nest_status]
-    hue = None
+    radiator_rgb = None
     if m['nest_state'] == 'heat' or m['preset'] == 'eco':
         if m['home_ok'] and m['home'] is not None:
-            t = min(30.0, max(15.0, m['home']))
-            hue = int(round(210 - ((t - 15) / 15) * 210))
+            stops = ((14.0, (0x3a, 0x9b, 0xb8)), (15.0, (0xec, 0xb7, 0x3a)),
+                     (22.0, (0xe8, 0x80, 0x2f)), (30.0, (0xe5, 0x48, 0x3a)))
+            t = min(30.0, max(14.0, m['home']))
+            lo_t, lo = stops[0]
+            hi_t, hi = stops[-1]
+            for left, right in zip(stops, stops[1:]):
+                if left[0] <= t <= right[0]:
+                    lo_t, lo = left
+                    hi_t, hi = right
+                    break
+            part = 0.0 if hi_t == lo_t else (t - lo_t) / (hi_t - lo_t)
+            # Match JavaScript Math.round for positive RGB channels.
+            rgb = tuple(int(v + 0.5) for v in (lo[i] + (hi[i] - lo[i]) * part for i in range(3)))
+            radiator_rgb = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
 
     def deg(v, ok, bad='n/a', unit=' °C', digits=1):
         return _r(v, digits) + unit if ok else bad
@@ -548,14 +563,12 @@ def scene(states: dict, mapping: dict | None = None, now: float | None = None) -
         target_text = '—'
     if m['useful_recent']:
         cylinder_value = deg(m['useful'], True, '—')
-        cylinder_tag = 'TOP · ' + ('LIVE' if m['hot_draw'] else
-                                     f"{int(round(m['useful_age']))}M AGO" if m['useful_age'] < 60 else
-                                     f"{_r(m['useful_age'] / 60, 1)}H AGO")
+        cylinder_tag = 'TOP EST'
         cylinder_sub = 'BULK|' + deg(m['cyl'], m['cyl_ok'], '—')
     else:
         cylinder_value = deg(m['cyl'], m['cyl_ok'], '—')
         cylinder_tag = 'BULK ESTIMATE' if m['cyl_ok'] else 'ESTIMATE PENDING'
-        cylinder_sub = ('STALE TOP|' + deg(m['useful'], True, '—', '°') if m['useful_ok'] else
+        cylinder_sub = ('OLD EST.|' + deg(m['useful'], True, '—', '°') if m['useful_ok'] else
                         'TOP|NOT OBSERVED' if m['cyl_ok'] else '—')
     texts = [
         [deg(m['spur'], m['spur_ok'], 'n/a', ' W'), S_TXT],
@@ -591,14 +604,17 @@ def scene(states: dict, mapping: dict | None = None, now: float | None = None) -
         [(_r(m['mains'], 2) + ' L/min · ' + ('Drawing' if m['mains_active'] else 'No draw')) if m['mains_ok'] else 'n/a',
          S_COLD if m['mains_active'] else S_DIM],
         [(_r(m['mains'], 2) + ' L/min') if m['mains_ok'] else 'Unavailable', S_COLD if m['mains_active'] else S_DIM],
-        ['Salt unknown · check sensors' if not m['salt_ok'] else 'Salt empty · replace' if m['salt_empty'] else
-         'Salt low · top up' if m['salt_low'] else 'Salt level OK',
-         S_DHW if (not m['salt_ok'] or m['salt_empty']) else S_FLOW if m['salt_low'] else S_DIM],
+        ['Salt empty · replace' if m['salt_empty'] else 'Salt low · top up' if m['salt_low'] else
+         'Check sensors' if not m['salt_ok'] else 'Salt level OK',
+         S_DHW if m['salt_empty'] else S_FLOW if m['salt_low'] else S_DHW if not m['salt_ok'] else S_DIM],
         [cylinder_sub, S_DIM],
-        [('Replacement estimate unavailable' if m['salt_days'] is None else
-          f"About {max(0, int(round(m['salt_days'])))} days remaining"), S_DIM],
+        [('Estimate pending' if m['salt_days'] is None else
+          f"{int(round(m['salt_days']))} days left" if m['salt_days'] > 0 else
+          'Replace today' if int(round(m['salt_days'])) == 0 else
+          f"{abs(int(round(m['salt_days'])))} days overdue"),
+         S_FLOW if m['salt_days'] is not None and m['salt_days'] <= 0 else S_DIM],
     ]
-    return {'f': flags, 'p': probes, 'rh': -1 if hue is None else hue, 'my': int(round(mix_y * 10)),
+    return {'f': flags, 'p': probes, 'rh': -1 if radiator_rgb is None else radiator_rgb, 'my': int(round(mix_y * 10)),
             'co': [int(round(max(0.0, off - 0.06) * 1000)), int(round(min(1.0, off + 0.06) * 1000))],
             'x': texts, 'e': [entity_of(mapping, role) for role in SCENE_ENTITIES]}
 

@@ -1,5 +1,6 @@
 ## Unreleased
 
+- **Plant Room visual parity.** The large native Plant Room schematic now carries the dashboard's separate fan, pump and flame vectors, their live animation states, the detailed four-section radiator with temperature colour and heating wisps, truthful `TOP EST` and `OLD EST.` cylinder labels, and the signed Kinetico replacement countdown. Confirmed low salt wins over a missing second sensor, and the countdown opens its due date while the guarded status line remains the replacement reset.
 - **Kinetico salt status.** The Plant Room tile now follows both salt-block alarms and Home Assistant's learned replacement-days sensor. It shows the Kinetico 2020c name, countdown and physical salt state as three aligned lines. One low block is amber, both low blocks pulse red, unknown sensors ask to be checked, and the physical alarms take priority over the estimate. Tapping the salt state asks for a second tap before it presses the configured replacement helper.
 - **Plant room hot-water parity.** Match the dashboard's confirmed hot-water call, countdown, retained top-water reading, bulk estimate and measured immersion-heating states. The native tank rows keep their labels and values aligned, and the added row uses an append-only wire slot so either half can restart first safely.
 

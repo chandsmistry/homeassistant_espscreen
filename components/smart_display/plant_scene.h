@@ -33,7 +33,7 @@ enum Slot : int {
 enum Ent : int {
   E_RET, E_FLOW, E_DRAW, E_GAS, E_ZONE, E_SPUR, E_RATE, E_PRESSURE, E_OUTSIDE, E_CURVE, E_SIGNAL, E_INTAKE, E_CYL,
   E_CIRCUIT, E_MANAGER, E_IMMERSION, E_HEATERS, E_THERMOSTAT, E_HOT_WATER, E_MAINS, E_SALT,
-  E_SALT_2, E_SALT_REPLACED, E_COUNT
+  E_SALT_2, E_SALT_REPLACED, E_SALT_DUE, E_COUNT
 };
 struct Said {
   std::string s;
@@ -43,7 +43,7 @@ struct Data {
   bool any = false;
   uint32_t flags = 0;
   uint8_t probe[6] = {0, 0, 0, 0, 0, 0};  // flow, return, hot water, intake, immersion, the thermostat's ring
-  int hue = -1;                          // the radiators' colour from the house temperature, -1 for none
+  int hue = -1;                          // packed radiator RGB from the house temperature, -1 for none
   int mix_y10 = 2840;                    // where the cylinder's hot water ends, tenths of a unit
   int coil_hot = 0, coil_cold = 1000;    // the coil's gradient stops, thousandths
   std::vector<Said> said;
@@ -466,22 +466,8 @@ inline Scene Builder::build() {
     say(PEN, p.n, 728, p.y + 4, R(TXT), 1);
   }
 
-  // The boiler.
+  // The boiler. V43's three dedicated live vectors sit under the header.
   block(40, 32, 190, 460);
-  if (on(F_STANDBY)) {
-    // The standby mark: a drop struck through, 55 percent of its size at (204, 64).
-    auto drop = path("M0 -28C12 -15 17 -6 17 5a17 17 0 0 1-34 0C-17 -5 -7 -12 0 -28z");
-    stroke(moved(drop, 204, 64, 0.55f), 1.4f, L(0x5FB2CC), true);
-    line(204 - 20 * 0.55f, 64 + 20 * 0.55f, 204 + 20 * 0.55f, 64 - 28 * 0.55f, 1.4f, L(0x5FB2CC), true);
-  }
-  if (firing) {
-    const float glow = 0.5f + 0.5f * std::sin(t_ * 6.2831853f / 4.4f);  // the card's glow, 2.2 s each way
-    dot(204, 64, 20, L(0xF08A3C), uint8_t(12 + 24 * glow), L(0xF08A3C), 0);
-    dot(204, 64, 14, L(0xF08A3C), 30, L(0xF08A3C), 0);
-    dot(204, 64, 9, L(0xF08A3C), 40, L(0xF08A3C), 0);
-    fill(moved(path("M0 -28C12 -15 17 -6 17 5a17 17 0 0 1-34 0C-17 -5 -7 -12 0 -28z"), 204, 64, 0.55f), L(0xF08A3C));
-    fill(moved(path("M0 -11C6 -4 9 0 9 6a9 9 0 0 1-18 0C-9 0 -3 -4 0 -11z"), 204, 64, 0.55f), L(0xFFD36B));
-  }
   rect(227, 98, 5, 12, 1.5f, R(BLOCK), 255, R(FLOW), 1.5f);
   rect(227, 414, 5, 12, 1.5f, R(BLOCK), 255, R(COLD), 1.5f);
   rect(38, 414, 5, 12, 1.5f, R(BLOCK), 255, R(GAS), 1.5f);
@@ -493,38 +479,57 @@ inline Scene Builder::build() {
   line(61, 74, 61, 77, 1.8f, R(DIM), true);
   line(69, 74, 69, 77, 1.8f, R(DIM), true);
   say(LBL, "Vaillant 635", 84, 66, R(TXT));
-  line(56, 84, 214, 84, 1, R(BORDER));
-  hit(50, 91, 78, 42, E_SPUR);
-  say(VAL, T_SPUR, 56, 110);
-  say(TAG, "SPUR", 56, 125, R(DIM));
-  hit(132, 91, 88, 42, E_GAS);
-  say(VAL, T_GAS, 214, 110, 2);
-  say(TAG, "LIVE GAS", 214, 125, R(DIM), 2);
-  line(56, 134, 214, 134, 1, R(BORDER));
-  hit(50, 140, 170, 42, E_FLOW);
-  say(VAL_BIG, T_FLOW, 56, 160);
-  say(TAG, d.text(T_FLOW_TAG), 56, 174, R(DIM));
-  hit(50, 194, 170, 42, E_RET);
-  say(VAL_BIG, T_RET, 56, 214);
-  say(TAG, d.text(T_RET_TAG), 56, 228, R(DIM));
-  hit(50, 239, 170, 42, E_FLOW);
-  say(VAL, T_DELTA, 56, 258);
-  say(TAG, "FLOW MINUS RETURN", 56, 272, R(DIM));
-  line(56, 286, 214, 286, 1, R(BORDER));
-  hit(50, 292, 170, 42, E_PRESSURE);
-  say(VAL, T_PRESSURE, 56, 312);
-  say(TAG, "SYSTEM PRESSURE", 56, 326, R(DIM));
-  hit(50, 337, 100, 25, E_OUTSIDE);
-  say(SUB, T_OUTDOOR, 56, 354);
-  hit(152, 337, 68, 25, E_CURVE);
-  say(SUB, T_CURVE, 214, 354, 2);
-  say(SUB, T_LIMITS, 56, 376);
-  line(56, 396, 214, 396, 1, R(BORDER));
-  hit(50, 402, 170, 28, E_SIGNAL);
-  say(SUB, T_STATUS, 56, 420);
-  hit(50, 440, 170, 45, E_RET);
-  say(TAG, T_COND, 56, 458);
-  say(TAG, T_COND2, 56, 478);
+  say(SUB, d.text(T_STATUS), 84, 82, ink_of(d.ink(T_STATUS)));
+  line(50, 96, 220, 96, 1, R(BORDER));
+  auto rotate_about = [](std::vector<Pt> pts, float cx, float cy, float a) {
+    const float c = std::cos(a), s = std::sin(a);
+    for (auto &p : pts) { const float x = p.x - cx, y = p.y - cy; p = {cx + x*c - y*s, cy + x*s + y*c}; }
+    return pts;
+  };
+  // Fan is inferred from online firing, as in the dashboard card.
+  hit(52, 99, 52, 50, E_GAS);
+  const bool fan_on = firing && on(F_BURNING_ONLINE);
+  const Ink fan_ink = fan_on ? R(DHW) : R(DIM);
+  dot(78, 117, 10, R(BLOCK), 0, fan_ink, 1.7f);
+  const float fan_a = fan_on ? t_ * 6.2831853f / 1.2f : 0;
+  auto fan = moved(path("M137,59 C130,57 129,52 132,49 C137,49 139,53 137,59 Z M137,59 C143,54 148,56 148,60 C146,64 141,64 137,59 Z M137,59 C138,66 134,69 130,67 C128,63 131,59 137,59 Z"), -59, 58, 1);
+  fill(rotate_about(fan, 78, 117, fan_a), fan_ink);
+  dot(78, 117, 1.8f, fan_ink, 255, fan_ink, 0);
+  say(TAG, "FAN", 78, 145, R(DIM), 1); sc_.txts.back().runs[0].size = 6.5f;
+  // Pump uses the real pump/primary-flow predicate carried by F_ACTIVE.
+  hit(109, 99, 52, 50, E_MANAGER);
+  const Ink pump_ink = active ? R(OK) : R(DIM);
+  dot(135, 117, 10, R(BLOCK), 0, pump_ink, 1.7f);
+  const float pump_a = active ? t_ * 6.2831853f / 1.6f : 0;
+  for (auto &sub : path("M171,51 A8,8 0 0 1 178,55 M179,59 A8,8 0 0 1 175,66 M171,67 A8,8 0 0 1 164,63 M163,59 A8,8 0 0 1 167,52 M177,52 L178,55 L175,55 M178,64 L175,66 L174,63 M165,66 L164,63 L167,63 M164,54 L167,52 L168,55"))
+    stroke(rotate_about(moved({sub}, -36, 58, 1), 135, 117, pump_a), 1.7f, pump_ink, true);
+  dot(135, 117, 2, pump_ink, 255, pump_ink, 0);
+  say(TAG, "PUMP", 135, 145, R(DIM), 1); sc_.txts.back().runs[0].size = 6.5f;
+  hit(166, 99, 52, 50, E_GAS);
+  if (on(F_STANDBY)) {
+    stroke(moved(path("M0 -28C12 -15 17 -6 17 5a17 17 0 0 1-34 0C-17 -5 -7 -12 0 -28z"), 192, 118.2f, .4f), 1, L(0x5FB2CC), true);
+    line(184, 126.2f, 200, 107, 1, L(0x5FB2CC), true);
+  }
+  if (firing) {
+    const float glow = 0.5f + 0.5f * std::sin(t_ * 6.2831853f / 4.4f);
+    dot(192, 118.2f, 13, L(0xF08A3C), uint8_t(18 + 24 * glow), L(0xF08A3C), 0);
+    fill(moved(path("M0 -28C12 -15 17 -6 17 5a17 17 0 0 1-34 0C-17 -5 -7 -12 0 -28z"), 192, 118.2f, .4f), L(0xF08A3C));
+    fill(moved(path("M0 -11C6 -4 9 0 9 6a9 9 0 0 1-18 0C-9 0 -3 -4 0 -11z"), 192, 118.2f, .4f), L(0xFFD36B));
+  }
+  say(TAG, "FLAME", 192, 145, R(DIM), 1); sc_.txts.back().runs[0].size = 6.5f;
+  hit(50, 151, 78, 42, E_SPUR); say(VAL, T_SPUR, 56, 171); say(TAG, "SPUR", 56, 186, R(DIM));
+  hit(132, 151, 88, 42, E_GAS); say(VAL, T_GAS, 214, 171, 2); say(TAG, "LIVE GAS", 214, 186, R(DIM), 2);
+  line(50, 198, 220, 198, 1, R(BORDER));
+  hit(50, 204, 170, 42, E_FLOW); say(VAL_BIG, T_FLOW, 56, 224); say(TAG, d.text(T_FLOW_TAG), 56, 239, R(DIM));
+  hit(50, 253, 170, 42, E_RET); say(VAL_BIG, T_RET, 56, 273); say(TAG, d.text(T_RET_TAG), 56, 288, R(DIM));
+  hit(50, 302, 170, 42, E_FLOW); say(VAL, T_DELTA, 56, 322); say(TAG, "FLOW MINUS RETURN", 56, 337, R(DIM));
+  line(50, 350, 220, 350, 1, R(BORDER));
+  hit(50, 356, 170, 42, E_PRESSURE); say(VAL, T_PRESSURE, 56, 376); say(TAG, "SYSTEM PRESSURE", 56, 391, R(DIM));
+  hit(50, 400, 100, 25, E_OUTSIDE); say(SUB, T_OUTDOOR, 56, 417);
+  hit(152, 400, 68, 25, E_CURVE); say(SUB, T_CURVE, 214, 417, 2);
+  say(SUB, T_LIMITS, 56, 440);
+  line(50, 449, 220, 449, 1, R(BORDER));
+  hit(50, 452, 170, 32, E_RET); say(TAG, T_COND, 56, 469); say(TAG, T_COND2, 56, 484);
 
   // The flow probe and the S-plan's label.
   hit(236, 90, 52, 58, E_FLOW);
@@ -727,28 +732,47 @@ inline Scene Builder::build() {
   if (heat_path) outline(790, 32, 190, 160, 12, R(FLOW), 2.5f);
   hit(804, 40, 162, 50, E_HEATERS);
   {
-    Ink rad = R(DIM);
-    if (d.hue >= 0) {
-      // hsl(hue 78% 62%)
-      const float h = d.hue / 60.0f, s = 0.78f, l = 0.62f, c = (1 - std::fabs(2 * l - 1)) * s, x = c * (1 - std::fabs(std::fmod(h, 2.0f) - 1)), m = l - c / 2;
-      float r = 0, g = 0, b = 0;
-      const int sector = int(h);
-      if (sector == 0) { r = c; g = x; } else if (sector == 1) { r = x; g = c; } else if (sector == 2) { g = c; b = x; }
-      else if (sector == 3) { g = x; b = c; } else if (sector == 4) { r = x; b = c; } else { r = c; b = x; }
-      rad = L((uint32_t(std::lround((r + m) * 255)) << 16) | (uint32_t(std::lround((g + m) * 255)) << 8) | uint32_t(std::lround((b + m) * 255)));
+    const Ink rad = d.hue >= 0 ? L(uint32_t(d.hue)) : R(DIM);
+    const float tx = 797.129464286f, ty = 41.953571429f, k = .508928571f;
+    auto rp = [&](const char *svg, float scale = 1.0f, float ox = 0, float oy = 0) {
+      std::vector<Pt> out;
+      for (auto &sub : path(svg)) for (auto p : sub.p) out.push_back({tx + (p.x + ox) * k * scale, ty + (p.y + oy) * k * scale});
+      return out;
+    };
+    // V43's detailed radiator body, connectors and valve.
+    for (float x : {18.35f, 33.45f, 48.55f, 63.65f}) {
+      rect(tx + x*k, ty + 31.6f*k, 11.2f*k, 47.8f*k, 5.6f*k, R(BLOCK), 0, rad, 2.4f*k);
+      line(tx + (x+4.6f)*k, ty + 66*k, tx + (x+4.6f)*k, ty + 76*k, 2.4f*k, rad, true);
     }
-    for (float x : {807.0f, 814.0f, 821.0f, 828.0f}) line(x, 53, x, 88, 3.2f, rad, true);
-    say(VAL, "Radiators", 839, 62, R(TXT));
+    for (auto q : {Rect{13.5f,40.5f,7.5f,7.3f,1.8f,rad,0,rad,2.4f}, Rect{13.5f,65.8f,7.5f,7.3f,1.8f,rad,0,rad,2.4f},
+                   Rect{76.6f,40.5f,7.5f,7.3f,1.8f,rad,0,rad,2.4f}, Rect{76.6f,65.8f,7.5f,7.3f,1.8f,rad,0,rad,2.4f},
+                   Rect{76,50.3f,7.2f,7.5f,3.4f,rad,0,rad,2.4f}})
+      rect(tx+q.x*k, ty+q.y*k, q.w*k, q.h*k, q.r*k, R(BLOCK), 0, rad, q.edge_w*k);
+    const bool wisps = heating && d.hue >= 0;
+    if (wisps) {
+      struct Wisp { const char *p; float ox, off; };
+      static const char *a = "M378 265C360 320 380 340 405 375C430 410 400 460 343 485C380 440 385 410 365 380C345 345 352 305 378 265Z";
+      static const char *b = "M555 130C500 200 500 260 545 320C600 395 640 420 600 480C580 515 540 540 490 552C540 480 580 420 560 370C530 300 505 230 555 130Z";
+      const Wisp ws[] = {{a,0,.00f},{b,0,.25f},{a,334,.50f},{b,280,.75f},{a,610,.10f},{b,560,.35f},{a,890,.60f},{b,840,.85f}};
+      for (const auto &w : ws) {
+        const float u = std::fmod(t_ + w.off, 1.6f) / 1.6f;
+        auto p = rp(w.p, .05f, w.ox, -260*u);
+        fill(p, rad, uint8_t(255 * (1-u)));
+      }
+    } else {
+      stroke(rp("M18 19.740350877 Q22 14.740350877 26 19.740350877 Q30 24.740350877 34 19.740350877 Q38 14.740350877 42 19.740350877 Q46 24.740350877 50 19.740350877 Q54 14.740350877 58 19.740350877 Q62 24.740350877 66 19.740350877 Q70 14.740350877 74 19.740350877 Q78 24.740350877 82 19.740350877"), 2.6f*k, rad, true);
+    }
+    say(VAL, "Radiators", 844.428571f, 62, R(TXT));
     sc_.txts.back().runs[0].size = 15;
     {
-      Txt &t = text_(839, 81, 0);
+      Txt &t = text_(844.428571f, 81, 0);
       Run a{"TARGET ", 8.7f, 7, 1.04f, R(DIM), 0, 0};
       Run b{d.text(T_TARGET), 8.7f, 7, 0, R(TXT), 0, 0};
       t.runs.push_back(a);
       t.runs.push_back(b);
     }
     {
-      Txt &t = text_(966, 71, 2);
+      Txt &t = text_(966, 79.685714f, 2);
       const std::string home = d.text(T_HOME);
       t.runs.push_back({home, 22, 7, -0.44f, d.hue >= 0 ? rad : R(TXT), 0, 0});
       if (home != "n/a" && !home.empty()) t.runs.push_back({"°", 10, 7, 0, d.hue >= 0 ? rad : R(TXT), 1, -7});
@@ -820,20 +844,22 @@ inline Scene Builder::build() {
   say(LBL_SM, "Aquaro", 94, 564, R(TXT));
   say(SUB, T_AQUARO, 94, 580);
   block(260, 516, 190, 90);
+  hit(334, 549, 110, 21, E_SALT_DUE);
   action(332, 568, 108, 27, E_SALT_REPLACED);
   const bool salt1 = on(F_SALT_1), salt2 = on(F_SALT_2), salt_empty = on(F_SALT_EMPTY), salt_unknown = on(F_SALT_UNKNOWN);
-  const uint8_t salt_alpha = salt_empty ? uint8_t(150 + 105 * swing(0.75f)) : 255;
+  const uint8_t salt_alpha = salt_empty ? uint8_t(150 + 105 * swing(0.75f)) : uint8_t(155 + 100 * swing(1.8f));
   if (salt_empty) outline(260, 516, 190, 90, 12, R(FLOW, salt_alpha, SURFACE), 3.0f);
-  else if (salt1 || salt2 || salt_unknown) outline(260, 516, 190, 90, 12, R(WARN), 2.5f);
+  else if (salt1 || salt2) outline(260, 516, 190, 90, 12, R(WARN, salt_alpha, SURFACE), 2.5f);
+  else if (salt_unknown) outline(260, 516, 190, 90, 12, R(WARN), 2.5f);
   else if (mains) outline(260, 516, 190, 90, 12, R(COLD), 2.5f);
-  const Ink salt1_ink = salt_empty ? R(FLOW, salt_alpha, SURFACE) : salt1 ? R(WARN) : R(SOFT);
-  const Ink salt2_ink = salt_empty ? R(FLOW, salt_alpha, SURFACE) : salt2 ? R(WARN) : R(SOFT, 115);
+  const Ink salt1_ink = salt_empty ? R(FLOW, salt_alpha, SURFACE) : salt1 ? R(WARN, salt_alpha, SURFACE) : R(SOFT);
+  const Ink salt2_ink = salt_empty ? R(FLOW, salt_alpha, SURFACE) : salt2 ? R(WARN, salt_alpha, SURFACE) : R(SOFT, 115);
   rect(276, 540, 22, 42, 7, salt1_ink, 0, salt1_ink, salt1 ? 3.0f : 2.5f);
   rect(304, 540, 22, 42, 7, salt2_ink, 0, salt2_ink, salt2 ? 3.0f : 2.5f);
-  say(LBL_SM, "Kinetico 2020c", 338, 542, R(TXT));
-  say(SUB, T_SALT_DAYS, 338, 561);
-  if (sc_.pending == 4) say(SUB, "Tap again to mark replaced", 338, 581, R(WARN));
-  else say(SUB, T_SALT, 338, 581);
+  say(LBL_SM, "Kinetico 2020c", 338, 546, R(TXT));
+  say(SUB, T_SALT_DAYS, 338, 564);
+  if (sc_.pending == 4) say(SUB, "Tap again to mark replaced", 338, 580, R(WARN));
+  else say(SUB, T_SALT, 338, 580);
 
   // The key.
   block(610, 516, 370, 90);

@@ -485,7 +485,7 @@ static const char *reading_title(int ent) {
   static const char *const names[ps::E_COUNT] = {
       "Return", "Flow", "Draw-off", "Gas", "Zone 1", "Primary flow", "Flow rate", "Pressure", "Outside", "Heat curve",
       "Signal", "Megaflo intake", "Cylinder", "Heating circuit", "Heating manager", "Immersion", "Heaters", "Thermostat",
-      "Hot water", "Mains flow", "Salt block 1", "Salt block 2", "Salt replaced"};
+      "Hot water", "Mains flow", "Salt block 1", "Salt block 2", "Salt replaced", "Salt replacement due"};
   return ent >= 0 && ent < ps::E_COUNT ? names[ent] : "";
 }
 

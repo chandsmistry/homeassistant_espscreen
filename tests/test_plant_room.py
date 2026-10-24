@@ -60,6 +60,11 @@ class Rules(unittest.TestCase):
         s[pr.PRESET['pump']] = st('off'); s[pr.PRESET['primary_flow']] = st(0)
         self.assertTrue(pr.facts(s, now=NOW)['dhw_call'])  # the confirmed call can precede circulation
 
+    def test_pump_overrun_and_hwc_are_active(self):
+        for state in ('overrun', 'hwc'):
+            s = base(); s[pr.PRESET['pump']] = st(state)
+            self.assertTrue(pr.facts(s, now=NOW)['active'])
+
     def test_mains_units(self):
         self.assertAlmostEqual(pr.mains_lpm(st(25, 'ml/s')), 1.5)
         self.assertAlmostEqual(pr.mains_lpm(st(0.05, 'L/s')), 3.0)
@@ -197,12 +202,12 @@ class Payload(unittest.TestCase):
                                       usable_hot_water_confidence='Recent observation')
         sc = pr.scene(s, now=NOW)
         self.assertEqual(sc['x'][pr.T_CYL][0], '39.3 °C')
-        self.assertEqual(sc['x'][pr.T_CYL_TAG][0], 'TOP · 2M AGO')
+        self.assertEqual(sc['x'][pr.T_CYL_TAG][0], 'TOP EST')
         self.assertEqual(sc['x'][pr.T_CYL_SUB][0], 'BULK|38.1 °C')
         s[pr.PRESET['cylinder']]['attributes']['usable_hot_water_age_minutes'] = 181
         sc = pr.scene(s, now=NOW)
         self.assertEqual(sc['x'][pr.T_CYL][0], '38.1 °C')
-        self.assertEqual(sc['x'][pr.T_CYL_SUB][0], 'STALE TOP|39.3°')
+        self.assertEqual(sc['x'][pr.T_CYL_SUB][0], 'OLD EST.|39.3°')
         s[pr.PRESET['cylinder']]['attributes'] = {}
         self.assertEqual(pr.scene(s, now=NOW)['x'][pr.T_CYL_SUB][0], 'TOP|NOT OBSERVED')
 
@@ -217,9 +222,10 @@ class Payload(unittest.TestCase):
     def test_kinetico_scene_states_and_guard_target(self):
         s = base()
         sc = pr.scene(s, now=NOW)
-        self.assertEqual(sc['x'][pr.T_SALT_DAYS][0], 'About 22 days remaining')
+        self.assertEqual(sc['x'][pr.T_SALT_DAYS][0], '22 days left')
         self.assertEqual(sc['x'][pr.T_SALT][0], 'Salt level OK')
-        self.assertEqual(sc['e'][-3:], [pr.PRESET['salt_low'], pr.PRESET['salt_low_2'], pr.PRESET['salt_replaced']])
+        self.assertEqual(sc['e'][-4:], [pr.PRESET['salt_low'], pr.PRESET['salt_low_2'], pr.PRESET['salt_replaced'],
+                                        pr.PRESET['salt_due']])
         s[pr.PRESET['salt_low']] = st('on')
         self.assertEqual(pr.scene(s, now=NOW)['x'][pr.T_SALT][0], 'Salt low · top up')
         s[pr.PRESET['salt_low_2']] = st('on')
@@ -228,8 +234,15 @@ class Payload(unittest.TestCase):
         self.assertTrue(empty['f'] & (1 << pr.F_SALT_EMPTY))
         s[pr.PRESET['salt_low']] = st('unknown')
         unknown = pr.scene(s, now=NOW)
-        self.assertEqual(unknown['x'][pr.T_SALT][0], 'Salt unknown · check sensors')
+        self.assertEqual(unknown['x'][pr.T_SALT][0], 'Salt low · top up')
         self.assertTrue(unknown['f'] & (1 << pr.F_SALT_UNKNOWN))
+
+    def test_radiator_uses_deployed_piecewise_rgb(self):
+        s = base()
+        s[pr.PRESET['house_temp']] = st(21.9)
+        self.assertEqual(pr.scene(s, now=NOW)['rh'], 0xe8812f)
+        s[pr.PRESET['house_temp']] = st(26)
+        self.assertEqual(pr.scene(s, now=NOW)['rh'], 0xe76435)
 
     def test_countdown_and_switch_only_immersion(self):
         from datetime import datetime, timezone
