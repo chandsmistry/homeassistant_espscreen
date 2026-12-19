@@ -50,6 +50,16 @@ class Versions(unittest.TestCase):
             self.assertEqual(known_firmware(sensor, REGISTRY), '0.2.63', sensor)
         self.assertIsNone(known_firmware('unavailable', None))
 
+    def test_mistrynet_boot_build_keeps_base_capabilities(self):
+        branded = '0.55.0-mistrynet-boot-b3'
+        self.assertEqual(parse_firmware(branded), (0, 55, 0))
+        self.assertEqual(known_firmware(branded, None), branded)
+        self.assertEqual(registry_firmware(branded + ' (ESPHome 2026.9.0)'), branded)
+        self.assertEqual(screen_firmware({'firmware': branded}), (0, 55, 0))
+        self.assertEqual(firmware_features(parse_firmware(branded)), firmware_features((0, 55, 0)))
+        for text in ('0.55.0-beta', '0.55.0-mistrynet-boot-b0', '0.55.0-mistrynet-boot-b3junk'):
+            self.assertIsNone(parse_firmware(text))
+
     def test_what_a_firmware_may_be_offered(self):
         self.assertEqual([tile_limit(v) for v in (None, (0, 2, 6), (0, 2, 7), (0, 2, 61), (0, 2, 62), (0, 3, 0))], [10, 10, 20, 20, 48, 48])
         self.assertEqual(firmware_features((0, 2, 64)), {'tile_limit': 48, 'page_limit': 8, 'full_page': True, 'page_tiles_repeat': False, 'entity_tiles_repeat': False, 'no_title': False, 'climate_range': False})

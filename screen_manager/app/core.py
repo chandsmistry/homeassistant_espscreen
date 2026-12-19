@@ -790,14 +790,14 @@ def grid_of(screen):
         return DEFAULT_GRID
 
 def parse_firmware(text):
-    """(major, minor, patch) of a screen firmware version such as "0.2.63"; None for anything else. Strict on purpose:
-    the firmware reports exactly its project version, and anything with a suffix is not a release."""
-    match = re.fullmatch(r'([0-9]+)\.([0-9]+)\.([0-9]+)', text) if isinstance(text, str) else None
+    """Release capability version, including this fork's boot-only branding builds.
+    Other prerelease suffixes remain unknown; branding builds preserve the base firmware protocol."""
+    match = re.fullmatch(r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:-mistrynet-boot-b[1-9][0-9]*)?', text) if isinstance(text, str) else None
     return tuple(int(part) for part in match.groups()) if match else None
 
 # Home Assistant's device registry keeps an ESPHome device's version while the device is offline or restarting. With
 # `esphome: project:` (both board profiles) the ESPHome integration writes "<project version> (ESPHome <version>)".
-REGISTRY_FIRMWARE = re.compile(r'^([0-9]+\.[0-9]+\.[0-9]+) \(ESPHome ')
+REGISTRY_FIRMWARE = re.compile(r'^([0-9]+\.[0-9]+\.[0-9]+(?:-mistrynet-boot-b[1-9][0-9]*)?) \(ESPHome ')
 
 def registry_firmware(sw_version):
     """The screen firmware in a device registry sw_version, or None. Firmware built without a project has only
