@@ -16,7 +16,7 @@
 # fonts/materialdesignicons-webfont.ttf (Apache 2.0, github.com/Templarian/MaterialDesign-Webfont).
 ############################################################
 substitutions:
-  SCREEN_FIRMWARE_VERSION: "0.55.0"
+  SCREEN_FIRMWARE_VERSION: "0.55.0-mistrynet-boot-b3"
   DASHBOARD_INBOX_INTERNAL: "false"
   CALIBRATION_ON_BOOT: "false"                     # a bench build: start on the touch test page
   ROOM_NAME: ""                                    # top left until ESP Screens sends the screen name
@@ -819,10 +819,10 @@ globals:
 # (min_version) knows; 2026.7+ reads it as `platform: file`.
 image:
   - id: tessera_mark
-    file: "${FONT_DIR}/tessera-mark.png"
+    file: "${FONT_DIR}/mistrynet-master.png"
     type: RGB565
     transparency: alpha_channel
-    resize: ${BRAND_MARK_SIZE}x${BRAND_MARK_SIZE}
+    resize: 300x223
   # The home key at the far left of the top bar (firmware 0.10.0+): the same mark as tall as the house that stood there
   # before, a house of Material Design Icons at FONT_ICON_HOME_SIZE (17 of its 24 units), about a kilobyte per board.
   - id: tessera_mark_bar

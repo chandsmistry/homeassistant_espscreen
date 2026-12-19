@@ -8767,43 +8767,53 @@ inline lv_obj_t *boot_panel = nullptr, *boot_text = nullptr, *boot_spinner = nul
                 *boot_version = nullptr;
 // The mark and the name side by side in one box, sized to what they hold. Null where the build has neither.
 inline lv_obj_t *boot_brand_create(lv_obj_t *parent) {
-  if (!brand_font && !brand_mark) return nullptr;
+  if (!brand_mark) return nullptr;
+  lv_obj_set_style_bg_color(parent, lv_color_hex(0x071017), 0);
+  lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
+  const int width = lv_display_get_horizontal_resolution(lv_obj_get_display(parent));
+  const int height = lv_display_get_vertical_resolution(lv_obj_get_display(parent));
+  for (int axis = 0; axis < 2; ++axis) {
+    const int limit = axis ? height : width;
+    for (int pos = 0; pos < limit; pos += 64) {
+      auto *trace = lv_obj_create(parent);
+      lv_obj_remove_style_all(trace);
+      lv_obj_remove_flag(trace, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_set_pos(trace, axis ? 0 : pos, axis ? pos : 0);
+      lv_obj_set_size(trace, axis ? width : 1, axis ? 1 : height);
+      lv_obj_set_style_bg_color(trace, lv_color_hex(0x204256), 0);
+      lv_obj_set_style_bg_opa(trace, 28, 0);
+    }
+  }
   auto *box = lv_obj_create(parent);
   lv_obj_remove_style_all(box);
   lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
-  int width = 0, height = 0, mark = 0;
-  lv_obj_t *image = nullptr;
 #if LV_USE_IMAGE
-  if (brand_mark) {
-    image = lv_image_create(box);
-    lv_image_set_src(image, brand_mark);
-    lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
-    mark = static_cast<const lv_image_dsc_t *>(brand_mark)->header.w;
-    width = mark;
-    height = static_cast<const lv_image_dsc_t *>(brand_mark)->header.h;
+  auto *image = lv_image_create(box);
+  lv_image_set_src(image, brand_mark);
+  const auto *asset = static_cast<const lv_image_dsc_t *>(brand_mark);
+  lv_obj_set_size(box, asset->header.w, asset->header.h);
+  if (parent == boot_panel) {
+    auto *heading = lv_label_create(box);
+    lv_obj_set_style_text_font(heading, watch_font, 0);
+    lv_obj_set_style_text_color(heading, lv_color_hex(0xFFFFFF), 0);
+    lv_label_set_text(heading, "Starting display");
+    lv_obj_set_size(box, asset->header.w, asset->header.h + 56);
+    lv_obj_align(heading, LV_ALIGN_BOTTOM_MID, 0, 0);
   }
+  lv_obj_update_layout(box);
 #endif
-  if (brand_font) {
-    // The website's wordmark: bold, the letters drawn a little closer together (-0.04 em).
-    const int space = -(int) lv_font_get_line_height(brand_font) / 28;
-    auto *name = lv_label_create(box);
-    lv_obj_add_style(name, theme::style(theme::Paint::ink), 0);
-    lv_obj_set_style_text_font(name, brand_font, 0);
-    lv_obj_set_style_text_letter_space(name, space, 0);
-    lv_label_set_text(name, "MistryneT");
-    lv_point_t size;
-    lv_text_get_size(&size, "MistryneT", brand_font, space, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const int gap = mark ? mark / 3 : 0;
-    // Centred on the mark, as the website's header lines them up.
-    const int line = lv_font_get_line_height(brand_font);
-    lv_obj_set_pos(name, width + gap, (std::max(height, line) - line) / 2);
-    width += gap + size.x;
-    height = std::max(height, line);
-  }
-  // The mark centred on the name's line too, where that is the taller.
-  if (image) lv_obj_set_y(image, (height - (int) static_cast<const lv_image_dsc_t *>(brand_mark)->header.h) / 2);
-  lv_obj_set_size(box, width, height);
+  auto *footer = lv_label_create(parent);
+  lv_obj_set_style_text_font(footer, small_font ? small_font : watch_font, 0);
+  lv_obj_set_style_text_color(footer, lv_color_hex(0x84979E), 0);
+  lv_label_set_text(footer, "ESPHome");
+  lv_obj_align(footer, LV_ALIGN_BOTTOM_MID, 0, -32);
+  auto *divider = lv_obj_create(parent);
+  lv_obj_remove_style_all(divider);
+  lv_obj_set_size(divider, 624, 1);
+  lv_obj_set_style_bg_color(divider, lv_color_hex(0x28404B), 0);
+  lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
+  lv_obj_align(divider, LV_ALIGN_BOTTOM_MID, 0, -72);
   return box;
 }
 // `cover`: over everything on the page, opaque, with the spinner turning ("Preparing pages", firmware 0.3.2+).
@@ -8896,18 +8906,41 @@ inline void boot_status(lv_obj_t *page, const char *text, bool waiting = true, b
     boot_text = lv_label_create(boot_panel);
     lv_obj_add_style(boot_text, theme::style(theme::Paint::ink), 0);
     lv_obj_set_style_text_font(boot_text, font, 0);
+    lv_obj_set_style_text_color(boot_text, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_text_align(boot_text, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(boot_text, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(boot_text, text_width);
     boot_facts = note(theme::Paint::muted);
     boot_hint = note(theme::Paint::ink_soft);
-    boot_spinner = spinner_create(boot_panel, ring, ui::px(large ? 5 : 4));
+    lv_obj_set_style_text_color(boot_facts, lv_color_hex(0x9EB0BA), 0);
+    lv_obj_set_style_text_color(boot_hint, lv_color_hex(0xC8D4DA), 0);
+    boot_spinner = lv_bar_create(boot_panel);
+    lv_obj_remove_style_all(boot_spinner);
+    lv_obj_set_size(boot_spinner, 528, 12);
+    lv_obj_set_style_bg_color(boot_spinner, lv_color_hex(0x18343C), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(boot_spinner, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(boot_spinner, lv_color_hex(0x00F59B), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(boot_spinner, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_bar_set_range(boot_spinner, 0, 100);
+    lv_bar_set_mode(boot_spinner, LV_BAR_MODE_RANGE);
+    lv_anim_t activity;
+    lv_anim_init(&activity);
+    lv_anim_set_var(&activity, boot_spinner);
+    lv_anim_set_values(&activity, 0, 75);
+    lv_anim_set_duration(&activity, 2400);
+    lv_anim_set_playback_duration(&activity, 2400);
+    lv_anim_set_repeat_count(&activity, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_exec_cb(&activity, [](void *bar, int32_t value) {
+      lv_bar_set_start_value(static_cast<lv_obj_t *>(bar), value, LV_ANIM_OFF);
+      lv_bar_set_value(static_cast<lv_obj_t *>(bar), value + 25, LV_ANIM_OFF);
+    });
+    lv_anim_start(&activity);
     if (firmware_version) {
       boot_version = lv_label_create(boot_panel);
       lv_obj_add_style(boot_version, theme::style(theme::Paint::subtle), 0);
       if (small_font) lv_obj_set_style_text_font(boot_version, small_font, 0);
       lv_label_set_text_fmt(boot_version, "v%s", firmware_version);
-      lv_obj_align(boot_version, LV_ALIGN_BOTTOM_MID, 0, -ui::px(large ? 16 : 8));
+      lv_obj_align(boot_version, LV_ALIGN_BOTTOM_MID, 0, -96);
     }
   }
   // A protocol mismatch is a clear, blocking message, also when an older
@@ -8915,12 +8948,12 @@ inline void boot_status(lv_obj_t *page, const char *text, bool waiting = true, b
   // the text or let an invisible control take the user's tap.
   if (!waiting || cover) {
     lv_obj_add_flag(boot_panel, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(boot_panel, theme::color(theme::PAGE), 0);
+    lv_obj_set_style_bg_color(boot_panel, lv_color_hex(0x071017), 0);
     lv_obj_set_style_bg_opa(boot_panel, LV_OPA_COVER, 0);
     lv_obj_move_foreground(boot_panel);
   } else {
     lv_obj_remove_flag(boot_panel, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_opa(boot_panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(boot_panel, LV_OPA_COVER, 0);
     // Back under the tiles after a cover (a layout that stopped on its way): a see-through panel over them would lay
     // its words across the cards.
     if (room_label && lv_obj_get_index(boot_panel) > lv_obj_get_index(room_label))
@@ -9218,7 +9251,7 @@ inline void ota_draw() {
     lv_obj_set_style_bg_opa(ota_panel, LV_OPA_COVER, 0);
     // No flex on this LVGL build: one column placed by hand, centred on the glass.
     const int screen_w = lv_display_get_horizontal_resolution(nullptr), screen_h = lv_display_get_vertical_resolution(nullptr);
-    const int gap = ui::px(20), bar_w = ui::px(320), bar_h = ui::px(6);
+    const int gap = ui::px(20), bar_w = 528, bar_h = 12;
     const lv_font_t *small = label_font ? label_font : watch_font;
     const int title_h = line_of(watch_font), sub_h = line_of(small);
     auto *brand = boot_brand_create(ota_panel);
@@ -9228,6 +9261,7 @@ inline void ota_draw() {
     auto line = [&](const lv_font_t *font, theme::Paint paint, const char *text, int height) {
       auto *label = lv_label_create(ota_panel);
       lv_obj_add_style(label, theme::style(paint), 0);
+      lv_obj_set_style_text_color(label, lv_color_hex(0xDCE8EE), 0);
       if (font) lv_obj_set_style_text_font(label, font, 0);
       lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
       lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -9248,7 +9282,7 @@ inline void ota_draw() {
     lv_obj_align(ota_bar, LV_ALIGN_TOP_MID, 0, y);
     y += bar_h + gap;
     lv_bar_set_range(ota_bar, 0, 100);
-    lv_obj_set_style_bg_color(ota_bar, theme::color(theme::TRACK), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(ota_bar, lv_color_hex(0x18343C), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(ota_bar, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(ota_bar, LV_OPA_COVER, LV_PART_INDICATOR);
     ota_label = line(small, theme::Paint::ink, "", sub_h);
@@ -9257,7 +9291,7 @@ inline void ota_draw() {
   const bool failed = p.phase == ota_status::Phase::failed, done = p.phase == ota_status::Phase::done;
   lv_bar_set_value(ota_bar, p.percent, LV_ANIM_OFF);
   lv_obj_set_style_bg_color(ota_bar, failed ? lv_color_hex(theme::foreground(theme::ha::RED))
-                                    : theme::color(done ? theme::MARK_GREEN : theme::MARK_AMBER), LV_PART_INDICATOR);
+                                    : lv_color_hex(0x00F59B), LV_PART_INDICATOR);
   const std::string text = done ? std::string(tr(txt::status_update_restart))
                          : failed ? std::string(tr(txt::status_update_failed))
                          : fill(txt::status_updating, "percent", screen_text::percent(p.percent));
